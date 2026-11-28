@@ -7,6 +7,7 @@ import { LobbyScreen, type LobbySettings } from "@/components/game/LobbyScreen";
 import { NightScreen } from "@/components/game/NightScreen";
 import { RevealScreen } from "@/components/game/RevealScreen";
 import { CardBack } from "@/components/cards/RoleCard";
+import { RuleBookButton } from "@/components/game/RuleBook";
 import { Candle } from "@/components/game/Candle";
 import {
   Button,
@@ -284,6 +285,7 @@ export function GameApp({ code }: { code?: string }) {
           </div>
         ) : null}
         <FanNotice />
+        <RuleBookButton />
       </Shell>
     );
   }
@@ -315,6 +317,7 @@ export function GameApp({ code }: { code?: string }) {
         onVote={(targetPlayerIds) => void act({ type: "vote", targetPlayerIds }).catch(() => undefined)}
         onRestart={() => void act({ type: "restart" }).catch(() => undefined)}
       />
+      <RuleBookButton deck={view.room.deck} houseRules={view.room.houseRules} />
       {view.me.isHost && view.room.phase !== "lobby" ? (
         <HostResetButton
           onReset={() => void act({ type: "restart" }).catch(() => undefined)}

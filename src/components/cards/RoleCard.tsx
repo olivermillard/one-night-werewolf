@@ -2,7 +2,7 @@ import { RoleArt } from "@/components/cards/RoleArt";
 import { ROLE_INFO, teamOfRole, type Role } from "@/lib/game";
 import { useId } from "react";
 
-const TEAM_LABEL = {
+export const TEAM_LABEL = {
   village: "Village",
   werewolf: "Werewolf team",
   tanner: "On their own",
