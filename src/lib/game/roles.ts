@@ -182,7 +182,7 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     nightOrder: 6,
     blurb: "Believes they are the Seer. Every vision is false.",
     rules:
-      "You don't know you're mad. Your card shows you the Seer, you wake with the Seer and you look just as the Seer does, but every card you see is shown as the wrong role. Anyone else who looks at your card also sees a Seer. You play for the village. Meant to be played alongside a real Seer, so neither one can be sure.",
+      "You don't know you're mad. Your card shows you the Seer, you wake with the Seer and you look just as the Seer does, but every card you see is shown as the wrong role. Anyone else who looks at your card sees the Mad Seer, so a Seer, Robber or lone Werewolf can catch you out. A Doppelgänger who copies you is fooled just as you are. You play for the village. Meant to be played alongside a real Seer, so neither one can be sure.",
     accent: "#a855f7",
     accentSoft: "#22103a",
     custom: true,
@@ -275,8 +275,8 @@ export function isImmediateCopyRole(role: Role): role is ImmediateCopyRole {
 }
 
 /**
- * The role a card appears to be to anyone looking at it before the reveal.
- * The Mad Seer looks exactly like the Seer, even to its holder.
+ * The role a card appears to be to the player fooled by it: the one dealt
+ * the Mad Seer, or a Doppelgänger copying it. Everyone else sees the truth.
  */
 export function disguise(role: Role): Role {
   return role === "mad_seer" ? "seer" : role;

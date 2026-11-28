@@ -116,7 +116,8 @@ describe("Mad Seer", () => {
       const after = applyNightAction(night, "alice", { kind: "seer_player", targetPlayerId: "bob" });
       const shown = after.flashes.alice!.roles[0]!;
       expect(shown).not.toBe("werewolf");
-      expect(night.deck.map(disguise)).toContain(shown);
+      expect(night.deck).toContain(shown);
+      expect(shown).not.toBe("seer");
       expect(after.nightLog.at(-1)!.summary).toMatch(/really the Werewolf/);
     }
   });
@@ -135,13 +136,13 @@ describe("Mad Seer", () => {
     }
   });
 
-  it("looks like a Seer to everyone else: the real Seer, the Robber and the Insomniac", () => {
+  it("is seen for what it is by everyone but its holder: the Seer, the Robber, a lone Werewolf", () => {
     expect(disguise("mad_seer")).toBe("seer");
     const seen = runScriptedNight(
       assignedState({
         players: P.slice(0, 4),
-        playerRoles: { alice: "mad_seer", bob: "seer", cara: "robber", drew: "insomniac" },
-        center: ["werewolf", "werewolf", "villager"],
+        playerRoles: { alice: "mad_seer", bob: "seer", cara: "robber", drew: "werewolf" },
+        center: ["werewolf", "villager", "villager"],
       }),
       script({
         seer: ({ playerId }) =>
@@ -151,9 +152,41 @@ describe("Mad Seer", () => {
         robber: () => ({ kind: "robber", targetPlayerId: "alice" }),
       }),
     );
-    expect(seen.flashes.bob?.roles).toEqual(["seer"]);
-    expect(seen.flashes.cara?.roles).toEqual(["seer"]);
+    expect(seen.flashes.bob?.roles).toEqual(["mad_seer"]);
+    expect(seen.flashes.cara?.roles).toEqual(["mad_seer"]);
     expect(seen.current.players.cara).toBe("mad_seer");
+  });
+
+  it("a lone Werewolf peeking at the Mad Seer in the center sees the Mad Seer", () => {
+    const night = nightUntil(
+      assignedState({
+        players: P.slice(0, 3),
+        playerRoles: { alice: "werewolf", bob: "seer", cara: "villager" },
+        center: ["mad_seer", "werewolf", "villager"],
+      }),
+      "werewolves",
+    );
+    const after = applyNightAction(night, "alice", { kind: "werewolf_lone", centerIndex: 0 });
+    expect(after.flashes.alice?.roles).toEqual(["mad_seer"]);
+  });
+
+  it("an Insomniac handed the Mad Seer sees the Mad Seer", () => {
+    const seen = runScriptedNight(
+      assignedState({
+        players: P.slice(0, 4),
+        playerRoles: { alice: "mad_seer", bob: "troublemaker", cara: "insomniac", drew: "werewolf" },
+        center: ["seer", "werewolf", "villager"],
+      }),
+      script({
+        troublemaker: () => ({
+          kind: "troublemaker",
+          playerAId: "alice",
+          playerBId: "cara",
+        }),
+      }),
+    );
+    expect(seen.current.players.cara).toBe("mad_seer");
+    expect(seen.flashes.cara?.roles).toEqual(["mad_seer"]);
   });
 
   it("a Doppelgänger who copies the Mad Seer thinks it's a Seer and sees lies", () => {

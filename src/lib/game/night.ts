@@ -323,7 +323,7 @@ export function getPrompt(
     case "messenger":
       return messengerPrompt(others, false);
     case "insomniac": {
-      const card = shownCard(state.current.players[playerId]);
+      const card = shownCard(state, playerId, state.current.players[playerId]);
       return acknowledgePrompt(
         "Insomniac",
         "Look at your card to see if it changed.",
@@ -331,7 +331,7 @@ export function getPrompt(
       );
     }
     case "doppelganger_insomniac": {
-      const card = shownCard(state.current.players[playerId]);
+      const card = shownCard(state, playerId, state.current.players[playerId]);
       return acknowledgePrompt(
         "Doppelgänger-Insomniac",
         "You viewed the Insomniac. Look at your card to see if it changed.",
@@ -672,7 +672,7 @@ function applyWerewolf(
       throw new Error("Lone Wolf must pick a center card or skip.");
     }
     const role = centerRole(state, action.centerIndex);
-    const shown = disguise(role);
+    const shown = role;
     return {
       ...state,
       flashes: {
@@ -690,7 +690,7 @@ function applyWerewolf(
         log(
           state.nightStep,
           [playerId],
-          `${nameOf(state, playerId)} (lone Werewolf) looked at the ${CENTER_LABELS[action.centerIndex]} center card: ${seenAs(role)}.`,
+          `${nameOf(state, playerId)} (lone Werewolf) looked at the ${CENTER_LABELS[action.centerIndex]} center card: ${displayName(role)}.`,
         ),
       ],
     };
@@ -749,7 +749,7 @@ function applySeer(
     if (!role) throw new Error("Unknown target.");
     const [shown] = opts.mad
       ? madVisions(state, playerId, [role], opts.rng)
-      : [disguise(role)];
+      : [role];
     const targetName = nameOf(state, action.targetPlayerId);
     return {
       ...state,
@@ -770,7 +770,7 @@ function applySeer(
           [playerId],
           opts.mad
             ? `${actor} looked at ${targetName}’s card and was shown the ${displayName(shown!)}. It was really the ${displayName(role)}.`
-            : `${actor} looked at ${targetName}’s card: ${seenAs(role)}.`,
+            : `${actor} looked at ${targetName}’s card: ${displayName(role)}.`,
         ),
       ],
     };
@@ -786,7 +786,7 @@ function applySeer(
   const roleB = centerRole(state, b);
   const [shownA, shownB] = opts.mad
     ? madVisions(state, playerId, [roleA, roleB], opts.rng)
-    : [disguise(roleA), disguise(roleB)];
+    : [roleA, roleB];
   return {
     ...state,
     flashes: {
@@ -806,7 +806,7 @@ function applySeer(
         [playerId],
         opts.mad
           ? `${actor} looked at the ${CENTER_LABELS[a]} and ${CENTER_LABELS[b]} center cards and was shown ${displayName(shownA!)}, ${displayName(shownB!)}. They were really ${displayName(roleA)}, ${displayName(roleB)}.`
-          : `${actor} looked at the ${CENTER_LABELS[a]} and ${CENTER_LABELS[b]} center cards: ${seenAs(roleA)}, ${seenAs(roleB)}.`,
+          : `${actor} looked at the ${CENTER_LABELS[a]} and ${CENTER_LABELS[b]} center cards: ${displayName(roleA)}, ${displayName(roleB)}.`,
       ),
     ],
   };
@@ -815,7 +815,7 @@ function applySeer(
 /**
  * What the Mad Seer is shown: a wrong role for every card. The lies are drawn
  * from the deck (so they're plausible), never repeat a card more often than
- * the deck holds it, and never match what the card really looks like.
+ * the deck holds it, and never match the card's real role.
  */
 export function madVisions(
   state: GameState,
@@ -823,16 +823,22 @@ export function madVisions(
   actual: Role[],
   rng: Rng,
 ): Role[] {
-  const pool = state.deck.map(disguise);
-  // The viewer's own card isn't out there to be seen.
+  // The deck as the viewer imagines it: they believe they hold (or copied)
+  // the Seer, so that card isn't out there to be seen, while the Mad Seer
+  // card, as far as they know, is. A Doppelgänger's own card isn't either.
+  const pool: Role[] = [...state.deck];
+  const removeOne = (role: Role) => {
+    const index = pool.indexOf(role);
+    if (index !== -1) pool.splice(index, 1);
+  };
+  removeOne("seer");
   const own = state.original.players[viewerId];
-  const ownIndex = own ? pool.indexOf(disguise(own)) : -1;
-  if (ownIndex !== -1) pool.splice(ownIndex, 1);
-  return actual.map((role) => {
-    const truth = disguise(role);
-    const options = pool.filter((item) => item !== truth);
+  if (own && own !== "mad_seer") removeOne(own);
+  return actual.map((truth) => {
+    // Never "Seer": they'd know there's only one, and it's theirs.
+    const options = pool.filter((item) => item !== truth && item !== "seer");
     const fallback = ROLES.filter(
-      (item) => item !== truth && item === disguise(item),
+      (item) => item !== truth && item !== "seer" && item !== "mad_seer",
     );
     const choices = options.length ? options : fallback;
     const lie = choices[Math.floor(rng() * choices.length)] ?? "villager";
@@ -875,8 +881,8 @@ function applyRobber(
       ...state.flashes,
       [playerId]: {
         title: "Your new card",
-        body: `You robbed ${targetName} and are now the ${displayName(disguise(stolen))}.`,
-        roles: [disguise(stolen)],
+        body: `You robbed ${targetName} and are now the ${displayName(stolen)}.`,
+        roles: [stolen],
         playerIds: [action.targetPlayerId],
         centerIndexes: [],
       },
@@ -886,7 +892,7 @@ function applyRobber(
       log(
         state.nightStep,
         [playerId],
-        `${actor} swapped with ${targetName} and became the ${seenAs(stolen)}.`,
+        `${actor} swapped with ${targetName} and became the ${displayName(stolen)}.`,
       ),
     ],
   };
@@ -974,6 +980,7 @@ function applyInsomniac(
   requireAck(action);
   const card = state.current.players[playerId];
   if (!card) throw new Error("Missing card.");
+  const shown = shownCard(state, playerId, card)!;
   const actor = label(
     state,
     playerId,
@@ -985,8 +992,8 @@ function applyInsomniac(
       ...state.flashes,
       [playerId]: {
         title: "Your card",
-        body: `Your card is the ${displayName(disguise(card))}.`,
-        roles: [disguise(card)],
+        body: `Your card is the ${displayName(shown)}.`,
+        roles: [shown],
         playerIds: [],
         centerIndexes: [],
       },
@@ -996,7 +1003,9 @@ function applyInsomniac(
       log(
         state.nightStep,
         [playerId],
-        `${actor} looked at their card: ${seenAs(card)}.`,
+        shown === card
+          ? `${actor} looked at their card: ${displayName(card)}.`
+          : `${actor} looked at their card: ${seenAs(card)}.`,
       ),
     ],
   };
@@ -1142,9 +1151,18 @@ function pickOther(state: GameState, playerId: PlayerId, rng: Rng): PlayerId | n
   return others[Math.floor(rng() * others.length)]?.id ?? others[0]!.id;
 }
 
-/** What a player sees when they look at a card before the reveal. */
-function shownCard(card: Role | undefined): Role | null {
-  return card ? disguise(card) : null;
+/**
+ * What a player sees when they look at a card before the reveal. Only the
+ * player dealt the Mad Seer is fooled by it (and a Doppelgänger who copies
+ * it, at the moment of copying); anyone else sees it for what it is.
+ */
+function shownCard(
+  state: GameState,
+  viewerId: PlayerId,
+  card: Role | undefined,
+): Role | null {
+  if (!card) return null;
+  return state.original.players[viewerId] === "mad_seer" ? disguise(card) : card;
 }
 
 /** A role's name for the night log, noting when it looked like something else. */

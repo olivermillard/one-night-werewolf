@@ -479,7 +479,7 @@ function buildView(
           ? null
           : (secret.state.table.slots[slot] ?? null)
         : (secret.state.original.players[me.id] ?? null);
-      // Until the reveal, a Mad Seer's card reads "Seer", even to its holder.
+      // The player dealt the Mad Seer sees "Seer" until the reveal.
       privateView.originalRole =
         card && room.phase === "deal" ? disguise(card) : card;
     }
