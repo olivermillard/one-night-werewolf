@@ -27,13 +27,16 @@ import {
 import {
   advanceNight,
   applyNightAction,
+  cleanMessage,
   publicNightSteps,
 } from "@/lib/game/night";
 import { emptyStepDelayMs, secureRandom, tokensMatch } from "@/lib/server/auth";
 import { HttpError } from "@/lib/server/http";
 import { DEFAULT_END_SOUND, isEndSoundId, type EndSoundId } from "@/lib/settings";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { ANNOUNCEMENT_MAX_LENGTH } from "@/lib/view";
 import type {
+  Announcement,
   GameView,
   NightProgress,
   TableView,
@@ -56,6 +59,7 @@ export interface RoomRow {
   round: number;
   all_werewolves_must_die: boolean;
   end_sound: EndSoundId;
+  announcement: Announcement | null;
 }
 
 export interface PlayerRow {
@@ -108,7 +112,15 @@ function mapRoom(row: Record<string, unknown>): RoomRow {
     // Defaults to on (and copes with databases that predate the column).
     all_werewolves_must_die: row.all_werewolves_must_die !== false,
     end_sound: isEndSoundId(row.end_sound) ? row.end_sound : DEFAULT_END_SOUND,
+    announcement: asAnnouncement(row.announcement),
   };
+}
+
+function asAnnouncement(value: unknown): Announcement | null {
+  if (!value || typeof value !== "object") return null;
+  const { text, at } = value as Record<string, unknown>;
+  if (typeof text !== "string" || !text || typeof at !== "string") return null;
+  return { text, at };
 }
 
 function mapPlayer(row: Record<string, unknown>): PlayerRow {
@@ -360,6 +372,9 @@ async function persist(args: {
   if (args.room.end_sound !== args.previous.end_sound) {
     update.end_sound = args.room.end_sound;
   }
+  if (args.room.announcement !== args.previous.announcement) {
+    update.announcement = args.room.announcement;
+  }
   const { data, error } = await db
     .from("rooms")
     .update(update)
@@ -372,6 +387,12 @@ async function persist(args: {
       throw new HttpError(
         503,
         "House rules need a database update (migration 0002) before they can be changed.",
+      );
+    }
+    if (/announcement/.test(error.message)) {
+      throw new HttpError(
+        503,
+        "Announcements need a database update (migration 0004) before they can be sent.",
       );
     }
     if (/end_sound/.test(error.message)) {
@@ -448,6 +469,7 @@ function buildView(
     round: room.round,
     houseRules: { allWerewolvesMustDie: room.all_werewolves_must_die },
     endSound: room.end_sound,
+    announcement: room.announcement,
   };
   const mePublic: PublicPlayer = {
     id: me.id,
@@ -701,6 +723,22 @@ async function runCommandOnce(args: {
   switch (command.type) {
     case "tick":
       break;
+    case "announce": {
+      requireHost(me);
+      const text = cleanMessage(typeof command.text === "string" ? command.text : "");
+      if (text.length > ANNOUNCEMENT_MAX_LENGTH) {
+        throw new HttpError(
+          400,
+          `Keep it to ${ANNOUNCEMENT_MAX_LENGTH} characters.`,
+        );
+      }
+      room = {
+        ...room,
+        announcement: text ? { text, at: now.toISOString() } : null,
+      };
+      bump = true;
+      break;
+    }
     case "settings": {
       requireHost(me);
       if (room.phase !== "lobby") {

@@ -7,6 +7,7 @@ import { LobbyScreen, type LobbySettings } from "@/components/game/LobbyScreen";
 import { NightScreen } from "@/components/game/NightScreen";
 import { RevealScreen } from "@/components/game/RevealScreen";
 import { CardBack } from "@/components/cards/RoleCard";
+import { ProclaimButton, ProclamationBanner } from "@/components/game/Proclamation";
 import { RuleBookButton } from "@/components/game/RuleBook";
 import { Candle } from "@/components/game/Candle";
 import {
@@ -22,7 +23,7 @@ import {
 } from "@/components/game/ui";
 import { VoteScreen } from "@/components/game/VoteScreen";
 import { createRoom, fetchView, joinRoom, sendCommand } from "@/lib/client/api";
-import { playEndSound, unlockAudio } from "@/lib/client/sound";
+import { audioReady, onAudioReadyChange, playEndSound, unlockAudio } from "@/lib/client/sound";
 import type { Command } from "@/lib/commands";
 import { assertNever, type NightAction, type Phase } from "@/lib/game";
 import { clearSession, loadSession, saveSession, subscribeSession } from "@/lib/session";
@@ -157,6 +158,13 @@ export function GameApp({ code }: { code?: string }) {
     }
     previousPhase.current = phase;
   }, [phase, endSound]);
+
+  // After a reload (every deploy reloads open games) or a locked screen, the
+  // phone can't play the end sound until it's tapped again. Say so while
+  // the vote is on, since players who've voted have no reason to tap.
+  const soundReady = useSyncExternalStore(onAudioReadyChange, audioReady, () => true);
+  const soundLocked =
+    phase === "vote" && endSound !== undefined && endSound !== "none" && !soundReady;
 
   // When the day ends, hold the day screen while its candle goes out.
   const { shown, snuffing } = useCandleSnuff(view);
@@ -317,6 +325,28 @@ export function GameApp({ code }: { code?: string }) {
         onVote={(targetPlayerIds) => void act({ type: "vote", targetPlayerIds }).catch(() => undefined)}
         onRestart={() => void act({ type: "restart" }).catch(() => undefined)}
       />
+      {soundLocked ? (
+        <button
+          type="button"
+          onClick={() => unlockAudio()}
+          className="fixed inset-x-0 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+6rem)] z-40 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-full border border-gold/60 bg-[#120d0a]/90 px-4 py-2 text-base text-[#f3e6c8] shadow-[0_6px_16px_#000a] backdrop-blur"
+        >
+          Sound is off · tap to hear the end of the vote
+        </button>
+      ) : null}
+      <ProclamationBanner
+        announcement={view.room.announcement ?? null}
+        hostName={
+          view.room.players.find((player) => player.id === view.room.hostPlayerId)?.name ?? null
+        }
+      />
+      {view.me.isHost ? (
+        <ProclaimButton
+          current={view.room.announcement ?? null}
+          raised={view.room.phase !== "lobby"}
+          onSend={(text) => act({ type: "announce", text })}
+        />
+      ) : null}
       <RuleBookButton deck={view.room.deck} houseRules={view.room.houseRules} />
       {view.me.isHost && view.room.phase !== "lobby" ? (
         <HostResetButton

@@ -33,7 +33,18 @@ export interface PublicRoom {
   houseRules: HouseRules;
   /** Host's choice of sound when the last vote is in. */
   endSound: EndSoundId;
+  /** The host's message to everyone, shown as a scroll. */
+  announcement: Announcement | null;
 }
+
+export interface Announcement {
+  text: string;
+  /** When it was sent (ISO). A new one re-opens a scroll someone closed. */
+  at: string;
+}
+
+/** Longest host announcement, in characters. */
+export const ANNOUNCEMENT_MAX_LENGTH = 140;
 
 export interface RevealPayload {
   votes: Record<string, string[]>;

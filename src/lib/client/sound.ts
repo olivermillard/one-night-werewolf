@@ -46,7 +46,7 @@ export function unlockAudio(): void {
   }
   const ctx = getContext();
   if (!ctx || ctx.state === "running") return;
-  void ctx.resume();
+  void ctx.resume().catch(() => undefined);
   // iOS needs something actually played during the gesture.
   const buffer = ctx.createBuffer(1, 1, 22050);
   const source = ctx.createBufferSource();
@@ -358,6 +358,25 @@ export function playEndSound(id: EndSoundId): void {
   if (!schedule) return;
   const ctx = getContext();
   if (!ctx) return;
-  if (ctx.state === "suspended") void ctx.resume();
+  // Not just "suspended": iPhones report "interrupted" after a call or a
+  // locked screen, and that needs waking too.
+  if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
   schedule(ctx, ctx.currentTime + 0.05);
+}
+
+/**
+ * Whether sounds can play right now. False until the first tap after the
+ * page loads (including the automatic reload after a new deploy), and again
+ * if the phone suspends audio.
+ */
+export function audioReady(): boolean {
+  return context?.state === "running";
+}
+
+/** Calls `listener` whenever audio becomes ready or stops being ready. */
+export function onAudioReadyChange(listener: () => void): () => void {
+  const ctx = getContext();
+  if (!ctx) return () => undefined;
+  ctx.addEventListener("statechange", listener);
+  return () => ctx.removeEventListener("statechange", listener);
 }

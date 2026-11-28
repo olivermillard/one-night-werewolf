@@ -20,4 +20,6 @@ export type Command =
   | { type: "vote"; targetPlayerIds: string[] }
   | { type: "kick"; playerId: string }
   | { type: "restart" }
+  /** Host only. Empty text takes the current announcement down. */
+  | { type: "announce"; text: string }
   | { type: "tick" };
