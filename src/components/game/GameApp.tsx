@@ -336,6 +336,7 @@ export function GameApp({ code }: { code?: string }) {
       ) : null}
       <ProclamationBanner
         announcement={view.room.announcement ?? null}
+        buzz={!view.me.isHost}
         hostName={
           view.room.players.find((player) => player.id === view.room.hostPlayerId)?.name ?? null
         }

@@ -343,6 +343,58 @@ function noiseSource(ctx: BaseAudioContext, seconds: number): AudioBufferSourceN
   return source;
 }
 
+/**
+ * A town crier's hand bell: three quick, bright rings, then a fourth left to
+ * hang. Lighter and higher than the church bell, so it never sounds like the
+ * end of the vote.
+ */
+export function scheduleCrierBell(ctx: BaseAudioContext, at = ctx.currentTime): void {
+  const master = ctx.createGain();
+  master.gain.value = 0.22;
+  master.connect(ctx.destination);
+  // Hand-bell partials relative to the strike note: [ratio, level, decay seconds].
+  const partials: [number, number, number][] = [
+    [1, 1, 0.9],
+    [2.01, 0.45, 0.6],
+    [2.76, 0.3, 0.45],
+    [4.07, 0.18, 0.3],
+    [5.43, 0.1, 0.2],
+  ];
+  const base = 1046.5; // C6
+  const strikes: [number, number, number][] = [
+    // [offset, level, decay multiplier]
+    [0, 0.8, 0.45],
+    [0.16, 0.7, 0.45],
+    [0.32, 0.75, 0.45],
+    [0.5, 1, 1.4],
+  ];
+  for (const [offset, strength, decayScale] of strikes) {
+    const t0 = at + offset;
+    for (const [ratio, level, decay] of partials) {
+      const end = decay * decayScale;
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = base * ratio;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(level * strength, t0 + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + end);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(t0);
+      osc.stop(t0 + end + 0.05);
+    }
+  }
+}
+
+/** The host has made an announcement. Plays if audio has been unlocked. */
+export function playAnnouncementSound(): void {
+  const ctx = getContext();
+  if (!ctx) return;
+  if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
+  scheduleCrierBell(ctx, ctx.currentTime + 0.05);
+}
+
 const SCHEDULES: Record<EndSoundId, ((ctx: BaseAudioContext, at?: number) => void) | null> = {
   horn: scheduleHorn,
   bell: scheduleBell,

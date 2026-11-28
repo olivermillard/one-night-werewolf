@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/game/ui";
+import { playAnnouncementSound } from "@/lib/client/sound";
 import { ANNOUNCEMENT_MAX_LENGTH, type Announcement } from "@/lib/view";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -69,11 +70,15 @@ function Roller({ side, animate }: { side: "left" | "right"; animate: boolean })
 export function ProclamationBanner({
   announcement,
   hostName,
+  buzz,
 }: {
   announcement: Announcement | null;
   hostName: string | null;
+  /** Also vibrate when a new one arrives (everyone but the host who sent it). */
+  buzz: boolean;
 }) {
   const [closedAt, setClosedAt] = useState<string | null>(null);
+  useArrivalAlert(announcement?.at ?? null, buzz);
   if (!announcement || closedAt === announcement.at) return null;
   return (
     <div
@@ -95,6 +100,29 @@ export function ProclamationBanner({
       </div>
     </div>
   );
+}
+
+/**
+ * When a new announcement arrives: the crier's bell on every device, and a
+ * short double buzz where the phone can vibrate (not iPhones). Not for one
+ * that was already up when the page loaded, so a reload stays quiet.
+ */
+function useArrivalAlert(at: string | null, buzz: boolean) {
+  const seen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const first = seen.current === undefined;
+    const changed = at !== seen.current;
+    seen.current = at;
+    if (first || !changed || !at) return;
+    playAnnouncementSound();
+    if (buzz && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate([180, 90, 180]);
+      } catch {
+        // Some browsers throw without a recent tap; nothing to do.
+      }
+    }
+  }, [at, buzz]);
 }
 
 /** Host only: a quill button that opens a sheet for writing an announcement. */
